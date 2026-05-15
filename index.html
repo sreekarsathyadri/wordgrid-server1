@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WordGrid — Multiplayer Word Game</title>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --red:#c0392b;--red-light:#fde8e8;--red-dark:#922b21;
+  --blue:#1a6fa8;--blue-light:#dbeafe;--blue-dark:#1a4f7a;
+  --neutral:#7f8c8d;--neutral-light:#eceeee;
+  --assassin:#1a1a2e;
+  --bg:#0f0f1a;--surface:#1a1a2e;--surface2:#232340;
+  --text:#f0f0f5;--muted:#8888aa;--border:#2e2e50;
+  --gold:#f0a500;
+}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:1.5rem 1rem;}
+.screen{display:none;width:100%;max-width:940px;}
+.screen.active{display:block;}
+.logo{font-family:'Space Mono',monospace;font-size:2rem;font-weight:700;letter-spacing:-1px;color:var(--gold);}
+.logo span{color:var(--text);}
+.tagline{color:var(--muted);font-size:.88rem;margin-bottom:2rem;text-align:center;}
+.center{text-align:center;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1.5rem;}
+input,select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.65rem 1rem;color:var(--text);font-size:.95rem;font-family:'DM Sans',sans-serif;outline:none;transition:border-color .2s;}
+input:focus{border-color:var(--gold);}
+.lbl{display:block;font-size:.76rem;color:var(--muted);margin-bottom:.35rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;padding:.65rem 1.4rem;border-radius:8px;font-size:.92rem;font-weight:600;cursor:pointer;border:none;transition:all .15s;font-family:'DM Sans',sans-serif;white-space:nowrap;}
+.btn-primary{background:var(--gold);color:#1a1a2e;}
+.btn-primary:hover{background:#e09000;}
+.btn-red{background:var(--red);color:#fff;}
+.btn-red:hover{background:var(--red-dark);}
+.btn-blue{background:var(--blue);color:#fff;}
+.btn-blue:hover{background:var(--blue-dark);}
+.btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--border);}
+.btn-ghost:hover{color:var(--text);border-color:var(--muted);}
+.btn-sm{padding:.38rem .85rem;font-size:.8rem;}
+.btn-block{width:100%;}
+.btn:disabled{opacity:.38;cursor:not-allowed;pointer-events:none;}
+.row{display:flex;gap:.65rem;}
+.flex-1{flex:1;min-width:0;}
+.hr{border:none;border-top:1px solid var(--border);margin:1.2rem 0;}
+.mt-sm{margin-top:.5rem;}
+.mt-md{margin-top:1rem;}
+.mt-lg{margin-top:1.5rem;}
+.section-lbl{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.65rem;font-weight:600;}
+.info-box{background:var(--surface2);border-radius:8px;padding:.7rem 1rem;font-size:.84rem;color:var(--muted);}
+.badge{display:inline-block;padding:.12rem .5rem;border-radius:16px;font-size:.73rem;font-weight:600;}
+.badge-red{background:var(--red-light);color:var(--red-dark);}
+.badge-blue{background:var(--blue-light);color:var(--blue-dark);}
+.badge-neutral{background:var(--neutral-light);color:#4a5e5f;}
+.badge-assassin{background:#e4e4f0;color:#2c2c4a;}
+/* Room code */
+.code-box{background:var(--surface2);border:2px solid var(--gold);border-radius:10px;padding:.85rem;text-align:center;margin:.85rem 0;}
+.code-box .code{font-family:'Space Mono',monospace;font-size:2.4rem;font-weight:700;letter-spacing:.3em;color:var(--gold);}
+.code-box .hint{font-size:.75rem;color:var(--muted);margin-top:.2rem;}
+/* Player tags */
+.player-list{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.6rem;}
+.ptag{padding:.28rem .7rem;border-radius:20px;font-size:.8rem;font-weight:500;}
+.ptag.red{background:var(--red-light);color:var(--red-dark);}
+.ptag.blue{background:var(--blue-light);color:var(--blue-dark);}
+.ptag.none{background:var(--surface2);color:var(--muted);}
+/* Size picker */
+.size-picker{display:flex;gap:.5rem;margin-bottom:1rem;}
+.size-btn{flex:1;padding:.55rem .5rem;border-radius:8px;border:2px solid var(--border);background:var(--surface2);color:var(--muted);font-family:'Space Mono',monospace;font-size:.85rem;font-weight:700;cursor:pointer;transition:all .15s;text-align:center;line-height:1.4;}
+.size-btn .sub{font-family:'DM Sans',sans-serif;font-size:.73rem;font-weight:400;color:var(--muted);display:block;margin-top:.1rem;}
+.size-btn.active{border-color:var(--gold);color:var(--gold);background:rgba(240,165,0,.07);}
+.size-btn.active .sub{color:rgba(240,165,0,.7);}
+.size-btn:hover:not(.active){border-color:var(--muted);color:var(--text);}
+/* Word input grid */
+.word-grid-input{display:grid;gap:.45rem;margin-top:.65rem;}
+.word-grid-input.g5{grid-template-columns:repeat(5,1fr);}
+.word-grid-input.g4{grid-template-columns:repeat(4,1fr);}
+.word-grid-input input{padding:.45rem .5rem;font-size:.8rem;text-align:center;font-family:'Space Mono',monospace;}
+/* Tabs */
+.tabs{display:flex;gap:.2rem;border-bottom:1px solid var(--border);margin-bottom:1.2rem;}
+.tab{padding:.45rem .9rem;font-size:.86rem;font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;}
+.tab.active{color:var(--gold);border-bottom-color:var(--gold);}
+/* Lobby layout */
+.lobby-layout{display:grid;grid-template-columns:1fr 300px;gap:.85rem;margin-top:1rem;}
+/* Game header */
+.game-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:.65rem;}
+.turn-indicator{display:flex;align-items:center;gap:.6rem;}
+.turn-dot{width:13px;height:13px;border-radius:50%;flex-shrink:0;}
+.turn-dot.red{background:var(--red);}
+.turn-dot.blue{background:var(--blue);}
+.turn-txt{font-weight:600;font-size:.95rem;}
+.scores{display:flex;gap:1.2rem;}
+.score-item{text-align:center;}
+.score-num{font-family:'Space Mono',monospace;font-size:1.5rem;font-weight:700;line-height:1;}
+.score-num.red{color:var(--red);}
+.score-num.blue{color:var(--blue);}
+.score-lbl{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
+/* Game board */
+.board{display:grid;gap:.55rem;}
+.board.g5{grid-template-columns:repeat(5,1fr);}
+.board.g4{grid-template-columns:repeat(4,1fr);}
+.wcard{position:relative;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:.8rem .45rem;text-align:center;cursor:pointer;transition:transform .15s,border-color .15s;min-height:60px;display:flex;align-items:center;justify-content:center;}
+.wcard:not(.revealed):hover{border-color:var(--gold);transform:translateY(-2px);}
+.wcard.revealed{cursor:default;}
+.wcard .wtxt{font-family:'Space Mono',monospace;font-size:.78rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--text);word-break:break-word;}
+.wcard.revealed .wtxt{color:#fff;}
+.wcard.spy-hint::after{content:'';position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;}
+.wcard[data-type="red"].spy-hint::after{background:var(--red);}
+.wcard[data-type="blue"].spy-hint::after{background:var(--blue);}
+.wcard[data-type="neutral"].spy-hint::after{background:var(--neutral);}
+.wcard[data-type="assassin"].spy-hint::after{background:#ccc;}
+.wcard.revealed[data-type="red"]{background:var(--red);border-color:var(--red-dark);}
+.wcard.revealed[data-type="blue"]{background:var(--blue);border-color:var(--blue-dark);}
+.wcard.revealed[data-type="neutral"]{background:var(--neutral);border-color:#5d7072;}
+.wcard.revealed[data-type="assassin"]{background:var(--assassin);border-color:#111;}
+/* Toggle */
+.toggle{position:relative;width:38px;height:21px;flex-shrink:0;}
+.toggle input{opacity:0;width:0;height:0;}
+.tslider{position:absolute;inset:0;background:var(--border);border-radius:11px;cursor:pointer;transition:.2s;}
+.tslider::before{content:'';position:absolute;width:15px;height:15px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;}
+.toggle input:checked+.tslider{background:var(--gold);}
+.toggle input:checked+.tslider::before{transform:translateX(17px);}
+.trow{display:flex;align-items:center;gap:.65rem;}
+.tlbl{font-size:.86rem;color:var(--muted);}
+/* Clue bar */
+.clue-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.65rem;}
+.clue-inputs{display:flex;gap:.5rem;align-items:center;}
+.clue-inputs input[type="text"]{width:160px;font-family:'Space Mono',monospace;}
+.clue-inputs input[type="number"]{width:58px;text-align:center;}
+/* Log */
+.log-box{background:var(--surface2);border-radius:8px;padding:.65rem .9rem;max-height:105px;overflow-y:auto;font-size:.79rem;color:var(--muted);}
+.log-entry{padding:.13rem 0;border-bottom:1px solid var(--border);}
+.log-entry:last-child{border-bottom:none;}
+.log-entry.red{color:#e87979;}
+.log-entry.blue{color:#7ab8e0;}
+.log-entry.assassin{color:#bbb;}
+/* Win popup */
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:100;align-items:center;justify-content:center;}
+.overlay.show{display:flex;}
+.popup{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:2.5rem;text-align:center;max-width:380px;width:90%;}
+.popup-icon{font-size:3.2rem;margin-bottom:.6rem;}
+.popup-title{font-size:1.75rem;font-weight:700;font-family:'Space Mono',monospace;margin-bottom:.4rem;}
+.popup-title.red{color:var(--red);}
+.popup-title.blue{color:var(--blue);}
+.popup-sub{color:var(--muted);font-size:.9rem;margin-bottom:1.4rem;}
+/* Connection indicator */
+.conn-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:.35rem;}
+.conn-dot.connected{background:#27ae60;}
+.conn-dot.disconnected{background:var(--red);}
+/* Error toast */
+.toast{position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);background:#c0392b;color:#fff;padding:.65rem 1.25rem;border-radius:8px;font-size:.88rem;font-weight:500;z-index:200;opacity:0;transition:opacity .25s;pointer-events:none;}
+.toast.show{opacity:1;}
+/* Non-admin dim */
+.dimmed{opacity:.5;pointer-events:none;}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ HOME ══════════════════════════════════ -->
+<div class="screen active" id="screen-home">
+  <div class="center">
+    <div class="logo mt-lg">Word<span>Grid</span></div>
+    <div class="tagline">Custom multiplayer word strategy game</div>
+  </div>
+  <div style="max-width:400px;margin:0 auto;">
+    <div class="card">
+      <div class="lbl">Your username</div>
+      <input type="text" id="home-name" placeholder="Enter your name..." maxlength="20">
+      <div class="hr"></div>
+      <div class="lbl">Create a new room</div>
+      <button class="btn btn-primary btn-block" onclick="createRoom()">Create Room</button>
+      <div class="hr"></div>
+      <div class="lbl">Join an existing room</div>
+      <div class="row">
+        <input class="flex-1" type="text" id="join-code" placeholder="Room code e.g. AB12CD" maxlength="6"
+          style="text-transform:uppercase;font-family:'Space Mono',monospace;letter-spacing:.12em;">
+        <button class="btn btn-ghost" onclick="joinRoom()">Join</button>
+      </div>
+    </div>
+    <div class="info-box mt-sm" id="conn-status">
+      <span class="conn-dot disconnected" id="conn-dot"></span> Connecting to server…
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ LOBBY ════════════════════════════════ -->
+<div class="screen" id="screen-lobby">
+  <div class="row" style="align-items:center;margin-bottom:.5rem;">
+    <div class="logo" style="font-size:1.3rem;">Word<span>Grid</span></div>
+    <div style="margin-left:auto;font-size:.78rem;color:var(--muted);" id="lobby-conn"></div>
+  </div>
+
+  <div class="lobby-layout">
+    <!-- LEFT — admin panel -->
+    <div>
+      <div class="card" id="admin-panel">
+        <div class="tabs">
+          <div class="tab active" onclick="switchTab('words',this)">Words</div>
+          <div class="tab" onclick="switchTab('players',this)">Players</div>
+          <div class="tab" onclick="switchTab('settings',this)">Settings</div>
+        </div>
+
+        <!-- WORDS -->
+        <div id="tab-words">
+          <div class="section-lbl">Board size</div>
+          <div class="size-picker">
+            <div class="size-btn active" id="sbtn-25" onclick="setBoardSize(25)">
+              5 × 5 <span class="sub">25 words · Standard</span>
+            </div>
+            <div class="size-btn" id="sbtn-16" onclick="setBoardSize(16)">
+              4 × 4 <span class="sub">16 words · Quick</span>
+            </div>
+          </div>
+          <div class="section-lbl">Word distribution</div>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap;" id="word-legend"></div>
+          <div class="word-grid-input g5 mt-md" id="word-inputs"></div>
+          <div class="row mt-md">
+            <button class="btn btn-ghost btn-sm" onclick="fillSample()">Fill sample words</button>
+            <button class="btn btn-ghost btn-sm" onclick="clearWords()">Clear all</button>
+          </div>
+          <div class="info-box mt-sm" id="word-count-info">0 / 25 words entered</div>
+        </div>
+
+        <!-- PLAYERS -->
+        <div id="tab-players" style="display:none;">
+          <div class="section-lbl">Players in room</div>
+          <div class="player-list" id="lobby-players"></div>
+          <div class="info-box mt-md">Share the room code. Players choose their own team after joining.</div>
+        </div>
+
+        <!-- SETTINGS -->
+        <div id="tab-settings" style="display:none;">
+          <div class="section-lbl">Starting team</div>
+          <select id="setting-start">
+            <option value="red">Red team starts</option>
+            <option value="blue">Blue team starts</option>
+            <option value="random">Random</option>
+          </select>
+          <div class="trow mt-md">
+            <label class="toggle"><input type="checkbox" id="setting-spy" checked><span class="tslider"></span></label>
+            <span class="tlbl">Enable spymaster view in game</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div>
+      <div class="card">
+        <div class="section-lbl">Room code</div>
+        <div class="code-box">
+          <div class="code" id="lobby-code">------</div>
+          <div class="hint">Share with players</div>
+        </div>
+        <div class="section-lbl">Your team</div>
+        <div class="row mt-sm">
+          <button class="btn btn-red flex-1 btn-sm" onclick="selectTeam('red')">🔴 Red</button>
+          <button class="btn btn-blue flex-1 btn-sm" onclick="selectTeam('blue')">🔵 Blue</button>
+        </div>
+        <div class="info-box mt-sm" id="my-team-box">No team selected</div>
+      </div>
+
+      <div class="card mt-sm">
+        <div class="section-lbl">Players</div>
+        <div class="player-list" id="lobby-players-side"></div>
+      </div>
+
+      <div class="mt-md">
+        <button class="btn btn-primary btn-block" id="start-btn" disabled onclick="startGame()">Start Game</button>
+        <div class="info-box mt-sm" id="start-hint">Enter all words to start</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ GAME ═════════════════════════════════ -->
+<div class="screen" id="screen-game">
+  <div class="game-hdr">
+    <div>
+      <div class="logo" style="font-size:1.2rem;">Word<span>Grid</span></div>
+      <div style="font-size:.74rem;color:var(--muted);font-family:'Space Mono',monospace;" id="game-room-lbl"></div>
+    </div>
+    <div class="turn-indicator">
+      <div class="turn-dot" id="turn-dot"></div>
+      <div class="turn-txt" id="turn-txt">Red's turn</div>
+    </div>
+    <div class="scores">
+      <div class="score-item">
+        <div class="score-num red" id="score-red">-</div>
+        <div class="score-lbl">Red left</div>
+      </div>
+      <div class="score-item">
+        <div class="score-num blue" id="score-blue">-</div>
+        <div class="score-lbl">Blue left</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:.75rem;padding:.9rem 1.1rem;">
+    <div class="clue-bar">
+      <div class="trow">
+        <label class="toggle"><input type="checkbox" id="spy-toggle" onchange="renderBoard()"><span class="tslider"></span></label>
+        <span class="tlbl">Spymaster view (admin only)</span>
+      </div>
+      <div class="clue-inputs" id="clue-controls">
+        <input type="text" id="clue-word" placeholder="Clue word…">
+        <input type="number" id="clue-num" placeholder="#" min="1" max="9">
+        <button class="btn btn-primary btn-sm" onclick="giveClue()">Give Clue</button>
+        <button class="btn btn-ghost btn-sm" onclick="endTurn()">End Turn</button>
+      </div>
+    </div>
+    <div id="active-clue" class="info-box mt-sm" style="display:none;"></div>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="card" style="margin-top:.75rem;padding:.8rem 1rem;">
+    <div class="section-lbl">Game log</div>
+    <div class="log-box" id="game-log"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ WIN POPUP ════════════════════════════ -->
+<div class="overlay" id="win-overlay">
+  <div class="popup">
+    <div class="popup-icon" id="pop-icon">🎉</div>
+    <div class="popup-title" id="pop-title">Red Wins!</div>
+    <div class="popup-sub" id="pop-sub"></div>
+    <div class="row" style="justify-content:center;">
+      <button class="btn btn-primary" id="play-again-btn" onclick="playAgain()">Play Again</button>
+      <button class="btn btn-ghost" onclick="goHome()">Home</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ TOAST ════════════════════════════════ -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── CONFIG ────────────────────────────────────────────────────────────────
+// Replace this with your Render backend URL after deploying
+const SERVER_URL = "https://wordgrid-server.onrender.com/";
+
+const CONFIGS = {
+  25: { cols:5, red:9, blue:8, neutral:7, assassin:1 },
+  16: { cols:4, red:6, blue:5, neutral:4, assassin:1 }
+};
+const SAMPLES = {
+  25: ["Arduino","ESP32","Python","React","Tesla","Linux","Cloud","Mars","AI","Robot","Server","Pixel","Storm","Forge","Vector","Echo","Nexus","Atlas","Cipher","Orbit","Delta","Fusion","Prism","Nova","Apex"],
+  16: ["Rocket","Cipher","Storm","Nexus","Atlas","Python","Echo","Cloud","Forge","Orbit","Delta","Prism","Nova","Apex","Vector","Pixel"]
+};
+
+// ─── STATE ─────────────────────────────────────────────────────────────────
+let g = {
+  roomCode: null,
+  myName: null,
+  isAdmin: false,
+  boardSize: 25,
+  words: [],
+  players: [],
+  currentTurn: 'red',
+  currentClue: null,
+};
+
+// ─── SOCKET ────────────────────────────────────────────────────────────────
+const socket = io(SERVER_URL, { autoConnect: true });
+
+socket.on('connect', () => {
+  document.getElementById('conn-dot').className = 'conn-dot connected';
+  document.getElementById('conn-status').innerHTML =
+    '<span class="conn-dot connected"></span> Connected — ready to play';
+});
+
+socket.on('disconnect', () => {
+  document.getElementById('conn-dot').className = 'conn-dot disconnected';
+  showToast('Disconnected from server. Reconnecting…');
+});
+
+socket.on('error-msg', ({ message }) => showToast(message));
+
+socket.on('room-created', ({ roomCode }) => {
+  g.roomCode = roomCode;
+  g.isAdmin = true;
+  initLobby();
+  showScreen('lobby');
+});
+
+socket.on('room-joined', ({ roomCode }) => {
+  g.roomCode = roomCode;
+  g.isAdmin = false;
+  initLobby();
+  showScreen('lobby');
+});
+
+socket.on('room-updated', (room) => {
+  g.players = room.players;
+  g.boardSize = room.boardSize || 25;
+  if (!room.gameStarted) {
+    // This fires after play-again or player joins — return everyone to lobby
+    const currentScreen = document.querySelector('.screen.active')?.id;
+    if (currentScreen === 'screen-game') {
+      // Non-admin players need to be sent back to lobby
+      document.getElementById('win-overlay').classList.remove('show');
+      if (!g.isAdmin) {
+        // Re-init lobby display for returning players
+        document.getElementById('lobby-code').textContent = g.roomCode;
+        document.getElementById('lobby-conn').innerHTML = '<span class="conn-dot connected"></span> Live';
+        syncBoardSize(g.boardSize);
+        updateLegend();
+      }
+      showScreen('lobby');
+    }
+    renderLobbyPlayers();
+    updateStartBtn();
+    if (!g.isAdmin) syncBoardSize(g.boardSize);
+  }
+});
+
+socket.on('game-started', (room) => {
+  g.words = room.words;
+  g.players = room.players;
+  g.currentTurn = room.currentTurn;
+  g.boardSize = room.boardSize;
+  g.currentClue = room.currentClue || null; // restore active clue for mid-game joiners
+  renderGameScreen();
+  showScreen('game');
+});
+
+socket.on('word-revealed', ({ words, currentTurn, currentClue, turnSwitched, logEntry }) => {
+  g.words = words;
+  g.currentTurn = currentTurn;
+  g.currentClue = currentClue;
+  if (logEntry) {
+    const teamIcon = logEntry.team === 'red' ? '🔴' : '🔵';
+    const resultLabel = logEntry.type === 'assassin' ? '💀 ASSASSIN'
+      : logEntry.type === 'neutral' ? '⬜ NEUTRAL'
+      : logEntry.type === 'red' ? '🔴 RED'
+      : '🔵 BLUE';
+    addLog(`${teamIcon} "${logEntry.text}" → ${resultLabel}`, logEntry.type);
+  }
+  if (turnSwitched) {
+    document.getElementById('clue-word').value = '';
+    document.getElementById('clue-num').value = '';
+  }
+  renderBoard();
+  updateGameHeader();
+  updateClueDisplay();
+});
+
+socket.on('clue-given', ({ clue }) => {
+  g.currentClue = clue;
+  updateClueDisplay();
+});
+
+socket.on('turn-switched', ({ currentTurn, logEntry }) => {
+  g.currentTurn = currentTurn;
+  g.currentClue = null;
+  if (logEntry) addLog(`🔁 ${logEntry.text}`, logEntry.team);
+  updateGameHeader();
+  updateClueDisplay();
+  document.getElementById('clue-word').value = '';
+  document.getElementById('clue-num').value = '';
+});
+
+socket.on('game-over', ({ winner, reason, words, logEntry }) => {
+  g.words = words;
+  if (logEntry) {
+    const teamIcon = logEntry.team === 'red' ? '🔴' : '🔵';
+    const resultLabel = reason === 'assassin' ? '💀 ASSASSIN HIT'
+      : `🏆 ALL ${logEntry.type.toUpperCase()} REVEALED`;
+    addLog(`${teamIcon} "${logEntry.text}" → ${resultLabel}`, reason === 'assassin' ? 'assassin' : logEntry.type);
+  }
+  renderBoard();
+  updateGameHeader();
+  showWin(winner, reason);
+});
+
+// ─── NAVIGATION ────────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + id).classList.add('active');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// ─── HOME ──────────────────────────────────────────────────────────────────
+function createRoom() {
+  const name = document.getElementById('home-name').value.trim();
+  if (!name) { showToast('Enter your name first.'); return; }
+  g.myName = name;
+  socket.emit('create-room', { username: name });
+}
+
+function joinRoom() {
+  const name = document.getElementById('home-name').value.trim();
+  const code = document.getElementById('join-code').value.trim().toUpperCase();
+  if (!name) { showToast('Enter your name first.'); return; }
+  if (code.length !== 6) { showToast('Enter a valid 6-character room code.'); return; }
+  g.myName = name;
+  socket.emit('join-room', { roomCode: code, username: name });
+}
+
+// ─── LOBBY ─────────────────────────────────────────────────────────────────
+function initLobby() {
+  document.getElementById('lobby-code').textContent = g.roomCode;
+  document.getElementById('lobby-conn').innerHTML =
+    '<span class="conn-dot connected"></span> Live';
+  setBoardSize(25, true);
+  renderLobbyPlayers();
+  updateStartBtn();
+  if (!g.isAdmin) {
+    document.getElementById('admin-panel').classList.add('dimmed');
+  } else {
+    document.getElementById('admin-panel').classList.remove('dimmed');
+  }
+}
+
+function setBoardSize(n, silent) {
+  g.boardSize = n;
+  document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('sbtn-' + n).classList.add('active');
+  buildWordInputs();
+  updateLegend();
+  updateWordCount();
+  if (!silent && g.isAdmin) socket.emit('set-board-size', { boardSize: n });
+}
+
+function syncBoardSize(n) {
+  g.boardSize = n;
+  document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('sbtn-' + n).classList.add('active');
+  updateLegend();
+}
+
+function updateLegend() {
+  const c = CONFIGS[g.boardSize];
+  document.getElementById('word-legend').innerHTML = `
+    <span class="badge badge-red">${c.red} Red</span>
+    <span class="badge badge-blue">${c.blue} Blue</span>
+    <span class="badge badge-neutral">${c.neutral} Neutral</span>
+    <span class="badge badge-assassin">${c.assassin} Assassin</span>`;
+}
+
+function buildWordInputs() {
+  const cols = CONFIGS[g.boardSize].cols;
+  const grid = document.getElementById('word-inputs');
+  grid.innerHTML = '';
+  grid.className = `word-grid-input g${cols} mt-md`;
+  for (let i = 0; i < g.boardSize; i++) {
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.maxLength = 16;
+    inp.placeholder = `Word ${i + 1}`;
+    inp.addEventListener('input', updateWordCount);
+    grid.appendChild(inp);
+  }
+}
+
+function fillSample() {
+  const samples = SAMPLES[g.boardSize];
+  const inputs = document.querySelectorAll('#word-inputs input');
+  samples.forEach((w, i) => { if (inputs[i]) inputs[i].value = w; });
+  updateWordCount();
+}
+
+function clearWords() {
+  document.querySelectorAll('#word-inputs input').forEach(i => i.value = '');
+  updateWordCount();
+}
+
+function updateWordCount() {
+  const n = g.boardSize;
+  const inputs = document.querySelectorAll('#word-inputs input');
+  const filled = Array.from(inputs).filter(i => i.value.trim()).length;
+  document.getElementById('word-count-info').textContent = `${filled} / ${n} words entered`;
+  updateStartBtn();
+}
+
+function updateStartBtn() {
+  const inputs = document.querySelectorAll('#word-inputs input');
+  const filled = Array.from(inputs).filter(i => i.value.trim()).length;
+  const btn = document.getElementById('start-btn');
+  const hint = document.getElementById('start-hint');
+  if (!g.isAdmin) {
+    btn.disabled = true;
+    hint.textContent = 'Waiting for the host to start…';
+  } else if (filled >= g.boardSize) {
+    btn.disabled = false;
+    hint.textContent = `All ${g.boardSize} words ready — start when everyone's joined!`;
+  } else {
+    btn.disabled = true;
+    hint.textContent = `Enter ${g.boardSize - filled} more word${g.boardSize - filled === 1 ? '' : 's'} to start`;
+  }
+}
+
+function selectTeam(team) {
+  socket.emit('select-team', { team });
+  const box = document.getElementById('my-team-box');
+  box.textContent = `You are on the ${team.toUpperCase()} team`;
+  box.style.color = team === 'red' ? '#e87979' : '#7ab8e0';
+}
+
+function renderLobbyPlayers() {
+  ['lobby-players', 'lobby-players-side'].forEach(id => {
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    g.players.forEach(p => {
+      const t = document.createElement('div');
+      t.className = `ptag ${p.team}`;
+      t.textContent = p.name + (p.isAdmin ? ' 👑' : '') + (p.team !== 'none' ? ` (${p.team})` : '');
+      el.appendChild(t);
+    });
+  });
+}
+
+function switchTab(tab, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  ['words', 'players', 'settings'].forEach(t => {
+    document.getElementById('tab-' + t).style.display = t === tab ? '' : 'none';
+  });
+}
+
+function startGame() {
+  const inputs = document.querySelectorAll('#word-inputs input');
+  const words = Array.from(inputs).map(i => i.value.trim()).filter(Boolean);
+  if (words.length < g.boardSize) {
+    showToast(`Please enter all ${g.boardSize} words.`); return;
+  }
+  const startTeam = document.getElementById('setting-start').value;
+  socket.emit('start-game', { words, startTeam, boardSize: g.boardSize });
+}
+
+// ─── GAME ──────────────────────────────────────────────────────────────────
+function renderGameScreen() {
+  const sizeLabel = g.boardSize === 25 ? '5×5' : '4×4';
+  document.getElementById('game-room-lbl').textContent =
+    `Room: ${g.roomCode} · ${sizeLabel} · ${g.boardSize} words`;
+  renderBoard();
+  updateGameHeader();
+  updateClueDisplay();
+  document.getElementById('game-log').innerHTML = '';
+  if (!g.isAdmin) document.getElementById('clue-controls').classList.add('dimmed');
+  else document.getElementById('clue-controls').classList.remove('dimmed');
+}
+
+function renderBoard() {
+  const board = document.getElementById('board');
+  const cols = CONFIGS[g.boardSize].cols;
+  board.className = `board g${cols}`;
+  board.innerHTML = '';
+  const spy = document.getElementById('spy-toggle').checked;
+  g.words.forEach((word, i) => {
+    const card = document.createElement('div');
+    card.className = 'wcard' + (word.revealed ? ' revealed' : '') + (spy && !word.revealed ? ' spy-hint' : '');
+    card.dataset.type = word.type;
+    card.innerHTML = `<span class="wtxt">${word.text}</span>`;
+    if (!word.revealed) card.onclick = () => revealWord(i);
+    board.appendChild(card);
+  });
+}
+
+function updateGameHeader() {
+  const rem = {
+    red: g.words.filter(w => w.type === 'red' && !w.revealed).length,
+    blue: g.words.filter(w => w.type === 'blue' && !w.revealed).length,
+  };
+  document.getElementById('score-red').textContent = rem.red;
+  document.getElementById('score-blue').textContent = rem.blue;
+  document.getElementById('turn-dot').className = 'turn-dot ' + g.currentTurn;
+  document.getElementById('turn-txt').textContent =
+    g.currentTurn.charAt(0).toUpperCase() + g.currentTurn.slice(1) + "'s turn";
+}
+
+function updateClueDisplay() {
+  const el = document.getElementById('active-clue');
+  if (g.currentClue) {
+    el.style.display = 'block';
+    el.innerHTML = `<strong style="font-family:'Space Mono',monospace;color:var(--gold)">${g.currentClue.word.toUpperCase()}</strong>
+      <span style="color:var(--muted)"> for </span>
+      <strong style="font-family:'Space Mono',monospace;">${g.currentClue.number}</strong>`;
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+function revealWord(index) {
+  const word = g.words[index];
+  if (!word || word.revealed) return;
+  // Don't log here — server sends back the accurate logEntry via word-revealed/game-over
+  socket.emit('reveal-word', { index });
+}
+
+function addLog(msg, type) {
+  const el = document.getElementById('game-log');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry' + (type ? ' ' + type : '');
+  entry.textContent = msg;
+  el.prepend(entry);
+}
+
+function giveClue() {
+  if (!g.isAdmin) return;
+  const word = document.getElementById('clue-word').value.trim();
+  const number = parseInt(document.getElementById('clue-num').value);
+  if (!word) { showToast('Enter a clue word.'); return; }
+  if (!number || number < 1) { showToast('Enter a valid number.'); return; }
+  socket.emit('give-clue', { word, number });
+  document.getElementById('clue-word').value = '';
+  document.getElementById('clue-num').value = '';
+}
+
+function endTurn() {
+  socket.emit('end-turn');
+}
+
+function showWin(winner, reason) {
+  const icon = document.getElementById('pop-icon');
+  const title = document.getElementById('pop-title');
+  const sub = document.getElementById('pop-sub');
+  if (reason === 'assassin') {
+    icon.textContent = '💀';
+    title.textContent = winner.charAt(0).toUpperCase() + winner.slice(1) + ' Wins!';
+    title.className = 'popup-title ' + winner;
+    sub.textContent = 'The assassin was revealed — the other team wins.';
+  } else {
+    icon.textContent = '🎉';
+    title.textContent = winner.charAt(0).toUpperCase() + winner.slice(1) + ' Wins!';
+    title.className = 'popup-title ' + winner;
+    sub.textContent = `The ${winner} team revealed all their words. Well played!`;
+  }
+  // Only admin sees play-again
+  document.getElementById('play-again-btn').style.display = g.isAdmin ? '' : 'none';
+  document.getElementById('win-overlay').classList.add('show');
+}
+
+function playAgain() {
+  document.getElementById('win-overlay').classList.remove('show');
+  if (g.isAdmin) {
+    socket.emit('play-again');
+    // Reset local word state and rebuild inputs
+    g.words = [];
+    g.currentClue = null;
+    buildWordInputs();
+    updateWordCount();
+    updateLegend();
+    showScreen('lobby');
+  }
+  // Non-admins will be redirected by room-updated handler automatically
+}
+
+function goHome() {
+  document.getElementById('win-overlay').classList.remove('show');
+  g = { roomCode:null, myName:null, isAdmin:false, boardSize:25, words:[], players:[], currentTurn:'red', currentClue:null };
+  document.getElementById('home-name').value = '';
+  document.getElementById('join-code').value = '';
+  showScreen('home');
+}
+</script>
+</body>
+</html>
